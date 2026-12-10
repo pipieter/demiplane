@@ -95,6 +95,23 @@ describe("TransformView", () => {
       );
     });
 
+    test("should use endpoint handles without a Moveable box for a single line", () => {
+      const line = tokens.find((token) => token.type === "line")!;
+      view.setSelected([line]);
+
+      expect(getMoveable().setState).toHaveBeenCalledWith(
+        expect.objectContaining({
+          target: expect.objectContaining({ id: "moveable-selection-proxy" }),
+          rotatable: false,
+          resizable: false,
+          scalable: false,
+        }),
+        expect.any(Function),
+      );
+      expect(document.querySelectorAll(".moveable-line-endpoint")).toHaveLength(2);
+      expect(document.getElementById("moveable")?.classList.contains("moveable-line-selected")).toBe(true);
+    });
+
     test("should not use Shift-click to toggle selection", () => {
       view.setSelected([tokens[0]]);
       const element = document.getElementById(tokens[1].id)!;
