@@ -21,6 +21,7 @@ class TokenMapView {
     element.setAttribute("tabindex", "-1"); // Makes object selectable
     this.layer.appendChild(element);
     this.draw(element, token);
+    this.moveOverlaysToTop();
   }
 
   public redraw(token: Token) {
@@ -37,6 +38,23 @@ class TokenMapView {
     for (const id of ids) {
       document.getElementById(id)?.remove();
     }
+  }
+
+  private moveOverlaysToTop() {
+    const children = [...this.layer.children];
+    const overlays = children.filter(
+      (child) =>
+        child.classList.contains("moveable-selection-proxy") ||
+        child.classList.contains("moveable-line-guide") ||
+        child.classList.contains("moveable-line-endpoint"),
+    );
+    const tokenElements = children.filter(
+      (child) =>
+        !child.classList.contains("moveable-selection-proxy") &&
+        !child.classList.contains("moveable-line-guide") &&
+        !child.classList.contains("moveable-line-endpoint"),
+    );
+    this.layer.replaceChildren(...tokenElements, ...overlays);
   }
 
   private draw(element: SVGElement, token: Token) {
@@ -120,8 +138,18 @@ class TokenMapView {
 
   public setlayer(token: Token, layer: number) {
     const children = [...this.layer.children];
-    const overlays = children.filter((child) => child.classList.contains("moveable-selection-proxy"));
-    const tokenElements = children.filter((child) => !child.classList.contains("moveable-selection-proxy"));
+    const overlays = children.filter(
+      (child) =>
+        child.classList.contains("moveable-selection-proxy") ||
+        child.classList.contains("moveable-line-guide") ||
+        child.classList.contains("moveable-line-endpoint"),
+    );
+    const tokenElements = children.filter(
+      (child) =>
+        !child.classList.contains("moveable-selection-proxy") &&
+        !child.classList.contains("moveable-line-guide") &&
+        !child.classList.contains("moveable-line-endpoint"),
+    );
     const element = document.getElementById(token.id) as Element;
     const index = tokenElements.indexOf(element);
 

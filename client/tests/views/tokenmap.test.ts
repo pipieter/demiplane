@@ -100,6 +100,18 @@ describe("TokenView", () => {
       view.create(token);
       assertDOMToken(token);
     });
+
+    test("should keep line transform overlays above created tokens", () => {
+      const guide = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      guide.classList.add("moveable-line-guide");
+      const handle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      handle.classList.add("moveable-line-endpoint");
+      view.layer.append(guide, handle);
+
+      view.create(mocking.token.getLine());
+
+      expect([...view.layer.children].slice(-2)).toEqual([guide, handle]);
+    });
   });
 
   describe("Token Redrawing", () => {

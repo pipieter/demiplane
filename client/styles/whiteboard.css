@@ -45,6 +45,12 @@
         z-index: 1000 !important;
         pointer-events: auto !important;
       }
+
+      &.moveable-line-selected {
+        .moveable-control-box {
+          display: none !important;
+        }
+      }
     }
   }
 }

@@ -1,7 +1,7 @@
 import { TokenListener } from "../listeners";
 import type Grid from "../models/grid";
 import { getMoveable } from "../models/moveable";
-import type { Token } from "../models/token";
+import type { Token, TokenLine } from "../models/token";
 import type { Transform } from "../models/transform";
 
 class TransformView extends TokenListener {
@@ -10,6 +10,8 @@ class TransformView extends TokenListener {
   private readonly text: SVGTextElement;
   private readonly textRectangle: SVGRectElement;
   private readonly proxy: SVGRectElement;
+  private readonly lineGuide: SVGLineElement;
+  private readonly lineEndpointHandles: [SVGCircleElement, SVGCircleElement];
   private selected: Token[];
   private moveableStart: Map<string, Transform> | null = null;
   private moveableStartBounds: { x: number; y: number; w: number; h: number } | null = null;
@@ -29,6 +31,29 @@ class TransformView extends TokenListener {
     this.proxy.style.pointerEvents = "none";
     this.proxy.style.opacity = "0";
     document.getElementById("whiteboard-objects-layer")?.appendChild(this.proxy);
+    this.lineGuide = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    this.lineGuide.classList.add("moveable-line-guide");
+    this.lineGuide.setAttribute("stroke", "var(--moveable-blue)");
+    this.lineGuide.setAttribute("stroke-width", "2");
+    this.lineGuide.style.pointerEvents = "none";
+    this.lineGuide.style.display = "none";
+    document.getElementById("whiteboard-objects-layer")?.appendChild(this.lineGuide);
+    const createLineEndpointHandle = () => {
+      const handle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      handle.classList.add("moveable-line-endpoint");
+      handle.setAttribute("r", "6");
+      handle.setAttribute("fill", "var(--moveable-blue)");
+      handle.setAttribute("stroke", "white");
+      handle.setAttribute("stroke-width", "2");
+      handle.style.cursor = "crosshair";
+      handle.style.pointerEvents = "all";
+      handle.style.display = "none";
+      document.getElementById("whiteboard-objects-layer")?.appendChild(handle);
+      return handle;
+    };
+    this.lineEndpointHandles = [createLineEndpointHandle(), createLineEndpointHandle()];
+    this.lineEndpointHandles[0].addEventListener("mousedown", (event) => this.startLineEndpointDrag(event, 0));
+    this.lineEndpointHandles[1].addEventListener("mousedown", (event) => this.startLineEndpointDrag(event, 1));
     this.selected = [];
 
     this.initMoveableListeners();
@@ -92,6 +117,79 @@ class TransformView extends TokenListener {
     this.proxy.setAttribute("height", bounds.h.toString());
   }
 
+  private getLinePoints(line: TokenLine) {
+    const centerX = line.x + line.w / 2;
+    const centerY = line.y + line.h / 2;
+    return [
+      this.rotatePoint(line.x, line.y, centerX, centerY, line.r),
+      this.rotatePoint(line.x + line.w, line.y + line.h, centerX, centerY, line.r),
+    ];
+  }
+
+  private updateLineEndpointHandles(tokens: Token[]) {
+    if (tokens.length !== 1 || tokens[0].type !== "line") {
+      this.lineGuide.style.display = "none";
+      this.lineEndpointHandles.forEach((handle) => (handle.style.display = "none"));
+      return;
+    }
+
+    const points = this.getLinePoints(tokens[0]);
+    this.lineGuide.setAttribute("x1", points[0].x.toString());
+    this.lineGuide.setAttribute("y1", points[0].y.toString());
+    this.lineGuide.setAttribute("x2", points[1].x.toString());
+    this.lineGuide.setAttribute("y2", points[1].y.toString());
+    this.lineGuide.style.display = "";
+    points.forEach((point, index) => {
+      const handle = this.lineEndpointHandles[index];
+      handle.setAttribute("cx", point.x.toString());
+      handle.setAttribute("cy", point.y.toString());
+      handle.style.display = "";
+    });
+  }
+
+  private startLineEndpointDrag(event: MouseEvent, endpoint: 0 | 1) {
+    if (this.selected.length !== 1 || this.selected[0].type !== "line") return;
+
+    const line = this.selected[0];
+    const start = { ...line };
+    event.preventDefault();
+    event.stopPropagation();
+
+    const move = (moveEvent: MouseEvent) => {
+      const cursor = this.getResizeCoordinates(moveEvent.clientX, moveEvent.clientY, moveEvent);
+      const points = this.getLinePoints(start);
+      if (endpoint === 0) points[0] = cursor;
+      else points[1] = cursor;
+
+      const center = {
+        x: (points[0].x + points[1].x) / 2,
+        y: (points[0].y + points[1].y) / 2,
+      };
+      const point1 = this.rotatePoint(points[0].x, points[0].y, center.x, center.y, -start.r);
+      const point2 = this.rotatePoint(points[1].x, points[1].y, center.x, center.y, -start.r);
+
+      this.emit(
+        "token_continuous_transform",
+        this.toTransform(line, {
+          x: Math.round(point1.x),
+          y: Math.round(point1.y),
+          w: Math.round(point2.x - point1.x),
+          h: Math.round(point2.y - point1.y),
+        }),
+      );
+      this.updateLineEndpointHandles([line]);
+    };
+
+    const finish = () => {
+      window.removeEventListener("mousemove", move);
+      this.emit("token_transform", this.toTransform(line));
+      this.updateLineEndpointHandles([line]);
+    };
+
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", finish, { once: true });
+  }
+
   private transformGroup(scaleX: number, scaleY: number, x: number, y: number, inputEvent: MouseEvent) {
     const bounds = this.moveableStartBounds;
     if (!bounds) return;
@@ -104,8 +202,8 @@ class TransformView extends TokenListener {
       const start = this.getStartById(token.id);
       if (!start) continue;
 
-      const width = Math.max(1, Math.round(start.w * scaleX));
-      const height = Math.max(1, Math.round(start.h * scaleY));
+      const width = token.type === "line" ? Math.round(start.w * scaleX) : Math.max(1, Math.round(start.w * scaleX));
+      const height = token.type === "line" ? Math.round(start.h * scaleY) : Math.max(1, Math.round(start.h * scaleY));
       const centerX = x + offsetX + (start.x + start.w / 2 - bounds.x) * scaleX;
       const centerY = y + offsetY + (start.y + start.h / 2 - bounds.y) * scaleY;
       this.emit(
@@ -119,10 +217,23 @@ class TransformView extends TokenListener {
       );
     }
 
+    this.updateLineEndpointHandles(this.selected);
     const updatedBounds = this.getGroupBounds(this.selected);
     this.setProxyBounds(updatedBounds);
     this.moveable.updateRect();
     this.updateTransformSizeText(updatedBounds);
+  }
+
+  private getResizeCoordinates(clientX: number, clientY: number, inputEvent: MouseEvent) {
+    if (this.grid.shouldGridlock(inputEvent)) {
+      return this.grid.getResizeSnappedClientCoordinates(clientX, clientY);
+    }
+
+    const whiteboard = document.getElementById("whiteboard");
+    if (!whiteboard) return { x: clientX, y: clientY };
+
+    const bounds = whiteboard.getBoundingClientRect();
+    return this.grid.viewport.getTranslatedCoords(clientX - bounds.left, clientY - bounds.top);
   }
 
   private transformGroupResize(
@@ -276,8 +387,8 @@ class TransformView extends TokenListener {
         this.toTransform(token, {
           x: Math.round(position.x),
           y: Math.round(position.y),
-          w: Math.max(1, Math.round(start.w * scaleX)),
-          h: Math.max(1, Math.round(start.h * scaleY)),
+          w: token.type === "line" ? Math.round(start.w * scaleX) : Math.max(1, Math.round(start.w * scaleX)),
+          h: token.type === "line" ? Math.round(start.h * scaleY) : Math.max(1, Math.round(start.h * scaleY)),
         }),
       );
       this.updateTransformSizeText(token);
@@ -343,7 +454,7 @@ class TransformView extends TokenListener {
       }
 
       if (shouldDrag && this.selected.length > 0) {
-        const dragTarget = this.selected.length > 1 ? this.proxy : element;
+        const dragTarget = this.selected.length > 1 || token.type === "line" ? this.proxy : element;
         if (targetChange) {
           targetChange.then(() => this.moveable.dragStart(event, dragTarget));
         } else {
@@ -416,6 +527,10 @@ class TransformView extends TokenListener {
   }
 
   private update(tokens: Token[]): Promise<void> | null {
+    this.updateLineEndpointHandles(tokens);
+    document
+      .getElementById("moveable")
+      ?.classList.toggle("moveable-line-selected", tokens.length === 1 && tokens[0].type === "line");
     if (tokens.length === 0) {
       this.moveable.setState({ target: null, keepRatio: false, rotatable: false });
       this.text.style.display = "none";
@@ -424,7 +539,7 @@ class TransformView extends TokenListener {
     }
 
     let target: HTMLElement | SVGElement;
-    if (tokens.length > 1) {
+    if (tokens.length > 1 || tokens[0].type === "line") {
       const bounds = this.getGroupBounds(tokens);
       this.setProxyBounds(bounds);
       target = this.proxy;
@@ -442,7 +557,15 @@ class TransformView extends TokenListener {
     const currentTargets = this.moveable.getTargets();
     const hasTargetChanged = currentTargets.length !== 1 || currentTargets[0] !== target;
     const size = tokens.length === 1 ? tokens[0] : this.getGroupBounds(tokens);
+    const moveableState = {
+      target,
+      keepRatio: tokens.length > 1,
+      rotatable: tokens.length === 1 && tokens[0].type !== "line",
+      resizable: tokens.length !== 1 || tokens[0].type !== "line",
+      scalable: tokens.length !== 1 || tokens[0].type !== "line",
+    };
     if (!hasTargetChanged) {
+      this.moveable.setState(moveableState);
       this.moveable.updateRect();
       this.updateTransformSizeText(size);
       return null;
@@ -450,21 +573,18 @@ class TransformView extends TokenListener {
 
     const targetChange = this.moveable.waitToChangeTarget();
 
-    this.moveable.setState(
-      { target, keepRatio: tokens.length > 1, rotatable: tokens.length === 1 && tokens[0].type !== "line" },
-      () => {
-        const updateRect = () => {
-          this.moveable.updateRect();
-          this.updateTransformSizeText(size);
-        };
+    this.moveable.setState(moveableState, () => {
+      const updateRect = () => {
+        this.moveable.updateRect();
+        this.updateTransformSizeText(size);
+      };
 
-        if (targetChange) {
-          targetChange.then(updateRect);
-        } else {
-          updateRect();
-        }
-      },
-    );
+      if (targetChange) {
+        targetChange.then(updateRect);
+      } else {
+        updateRect();
+      }
+    });
     return targetChange;
   }
 
@@ -473,12 +593,18 @@ class TransformView extends TokenListener {
       return;
     }
 
+    if (this.selected.length === 1 && this.selected[0].type === "line") {
+      this.text.style.display = "none";
+      this.textRectangle.style.display = "none";
+      return;
+    }
+
     // Update the small text under the moveable grid
     this.text.style.display = "";
     this.textRectangle.style.display = "";
 
-    const width = (token.w / this.grid.size).toFixed(1).replace(".0", "");
-    const height = (token.h / this.grid.size).toFixed(1).replace(".0", "");
+    const width = (Math.abs(token.w) / this.grid.size).toFixed(1).replace(".0", "");
+    const height = (Math.abs(token.h) / this.grid.size).toFixed(1).replace(".0", "");
     this.text.textContent = `${width} x ${height}`;
 
     const textWidth = this.text.getBBox().width;
@@ -486,8 +612,9 @@ class TransformView extends TokenListener {
     const rectWidth = textWidth + 16;
     const rectHeight = textHeight + 4;
 
-    const px = token.x + token.w - rectWidth;
-    const py = token.y + token.h + 1; // Small bump so it's fully below the transform rectangle
+    const bounds = token.w < 0 || token.h < 0 ? this.getGroupBounds([token]) : token;
+    const px = bounds.x + bounds.w - rectWidth;
+    const py = bounds.y + bounds.h + 1; // Small bump so it's fully below the transform rectangle
 
     const cx = token.x + token.w / 2;
     const cy = token.y + token.h / 2;
