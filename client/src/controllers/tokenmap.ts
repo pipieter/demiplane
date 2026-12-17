@@ -12,6 +12,7 @@ class TokenMapController extends Controller<TokenMapView> {
     this.state.listen("token_transform", ([token, _]) => this.redraw(token));
     this.state.listen("token_layer_change", ([token, layer]) => this.setlayer(token, layer));
     this.state.listen("token_delete", (ids) => this.remove(ids));
+    this.state.listen("background_change", () => this.view.refreshOffboardStyles(this.state.getTokens()));
   }
 
   public create(token: Token) {

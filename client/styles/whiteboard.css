@@ -10,6 +10,12 @@
     pointer-events: auto;
     touch-action: none;
 
+    #whiteboard-objects-layer,
+    #whiteboard-hover,
+    #moveable {
+      overflow: visible;
+    }
+
     #whiteboard-objects-layer {
       & > * {
         transition: filter 0.1s ease;
@@ -29,6 +35,20 @@
         &.selected {
           filter: drop-shadow(0px 0px 4px var(--user-color));
           outline: none;
+        }
+      }
+
+      & > .off-board {
+        transition:
+          filter 1s ease,
+          opacity 1s ease;
+        filter: blur(16px) grayscale(90%);
+        opacity: 0.05;
+        &:hover,
+        &:focus,
+        &.selected {
+          filter: blur(8px) grayscale(50%);
+          opacity: 0.2;
         }
       }
     }
