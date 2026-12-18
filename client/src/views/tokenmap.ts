@@ -39,6 +39,13 @@ class TokenMapView {
     }
   }
 
+  public refreshOffboardStyles(tokens: Token[]) {
+    for (const token of tokens) {
+      const element = document.getElementById(token.id) as unknown as SVGElement | null;
+      if (element) this.updateOffboardClass(element, token);
+    }
+  }
+
   private draw(element: SVGElement, token: Token) {
     switch (token.type) {
       case "circle": {
@@ -116,6 +123,20 @@ class TokenMapView {
         element.setAttribute("height", token.h.toString());
         element.setAttribute("transform", `rotate(${token.r} 0 0)`);
     }
+
+    this.updateOffboardClass(element, token);
+  }
+
+  private updateOffboardClass(element: SVGElement, token: Token) {
+    const boardWidth = Number.parseFloat(this.layer.getAttribute("width") ?? "1024");
+    const boardHeight = Number.parseFloat(this.layer.getAttribute("height") ?? "1024");
+    const left = Math.min(token.x, token.x + token.w);
+    const right = Math.max(token.x, token.x + token.w);
+    const top = Math.min(token.y, token.y + token.h);
+    const bottom = Math.max(token.y, token.y + token.h);
+    const isOffboard = right <= 0 || bottom <= 0 || left >= boardWidth || top >= boardHeight;
+
+    element.classList.toggle("off-board", isOffboard);
   }
 
   public setlayer(token: Token, layer: number) {

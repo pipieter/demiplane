@@ -97,6 +97,22 @@ describe("TokenView", () => {
       view.create(token);
       assertDOMToken(token);
     });
+
+    test("should apply off-board styling only when a token is fully outside the board", () => {
+      const token = mocking.token.getRect({ x: 1100, y: 1100 });
+
+      view.create(token);
+
+      expect(document.getElementById(token.id)?.classList.contains("off-board")).toBe(true);
+    });
+
+    test("should not apply off-board styling to a token that partially overlaps the board", () => {
+      const token = mocking.token.getRect({ x: -32, y: 64 });
+
+      view.create(token);
+
+      expect(document.getElementById(token.id)?.classList.contains("off-board")).toBe(false);
+    });
   });
 
   describe("Token Redrawing", () => {
@@ -110,6 +126,28 @@ describe("TokenView", () => {
 
       view.redraw(token);
       assertDOMToken(token);
+    });
+
+    test("should update off-board styling when a token moves back onto the board", () => {
+      const token = mocking.token.getRect({ x: 1100, y: 1100 });
+      view.create(token);
+      token.x = 64;
+      token.y = 64;
+
+      view.redraw(token);
+
+      expect(document.getElementById(token.id)?.classList.contains("off-board")).toBe(false);
+    });
+
+    test("should refresh off-board styling when board dimensions change", () => {
+      const token = mocking.token.getRect({ x: 500, y: 500 });
+      view.create(token);
+      view.layer.setAttribute("width", "400px");
+      view.layer.setAttribute("height", "400px");
+
+      view.refreshOffboardStyles([token]);
+
+      expect(document.getElementById(token.id)?.classList.contains("off-board")).toBe(true);
     });
   });
 
